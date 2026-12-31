@@ -21,6 +21,14 @@ and this project adheres to **[Semantic Versioning](https://semver.org/spec/v2.0
 - When a project lacks a tool that a step needs, such as `ty`, `pytest`, or
   `zensical`, `pup-sit` stops early and shows what `pyproject.toml` should include.
 
+### Changed
+
+- Streamlined CHANGELOG.md.
+
+### Removed
+
+- `sit.ps1` and `sit.sh`, which `pup-sit` replaces.
+
 ---
 
 ## [0.2.0] - 2026-12-31
@@ -90,7 +98,7 @@ uvx pup-up@latest --write
 # Get project situated for pushing.
 uvx pup-sit@latest
 
-# Test the built package.
+# Test the CUSTOM built package.
 uvx --from (Get-Item dist/*.whl).FullName pup-sit --version
 ```
 
@@ -141,33 +149,12 @@ Confirm that PyPI serves the new version.
 uvx pup-sit@latest --version
 ```
 
-## Release Recovery (Only As Needed)
-
-If PyPi publication workflow fails,
-check the workflow logs and service status:
-
-- <https://www.githubstatus.com/>
-- <https://status.python.org/>
-- <https://status.sigstore.dev/>
-
-Check whether the GitHub Release and PyPI distributions already exist
-before retrying.
-
-Re-run failed jobs from the GitHub Actions tab.
-If the rerun option is unavailable, use the GitHub CLI.
-Select the appropriate failed release run when prompted.
-
-```shell
-gh run list --workflow release-pypi.yml --limit 5
-gh run rerun --failed
-```
-
-Preserve existing version tags when retrying publication.
-
 ## Delete an Incorrect Tag (Only As Needed)
 
 Use only to correct an erroneous tag, not to retry a failed workflow.
 Do not reuse versions already published to PyPI or archived by Zenodo.
+Do not delete a tag after its version is on PyPI.
+Release a new version instead.
 
 ```shell
 git tag -d vX.Y.Z
