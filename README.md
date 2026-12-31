@@ -25,14 +25,18 @@ width="110">
 
 <!-- markdownlint-enable MD033 (html) -->
 
-> Get a project situated for push or release
+> Get a Python project ready to push or release with one command
 
 Part of the PUP Pack (Professional Upkeep of Projects).
 
 ## Purpose
 
 `pup-sit` gets a Python project situated for push or release.
-It updates the project and runs its checks in one command.
+It cleans up, updates dependencies, runs the checks and tests, and builds the docs,
+skipping whatever your project doesn't have.
+
+It stages changes with `git add`, but never commits or pushes.
+If something important fails, it stops and shows you what to fix.
 
 ## Get Situated
 
