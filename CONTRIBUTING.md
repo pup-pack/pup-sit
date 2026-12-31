@@ -1,3 +1,12 @@
+<!--
+============================================================
+SHARED STANDARD: DO NOT EDIT WITHOUT EXPLICIT AUTHORIZATION
+SOURCE: https://github.com/pup-pack/templates
+============================================================
+CONTRIBUTING.md (ALL-PY-SRC-REPOS)
+============================================================
+-->
+
 # Contributing
 
 Contributions are welcome.

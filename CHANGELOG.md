@@ -14,6 +14,15 @@ and this project adheres to **[Semantic Versioning](https://semver.org/spec/v2.0
 
 ---
 
+## [0.3.0] - 2026-12-31
+
+### Added
+
+- When a project lacks a tool that a step needs, such as `ty`, `pytest`, or
+  `zensical`, `pup-sit` stops early and shows what `pyproject.toml` should include.
+
+---
+
 ## [0.2.0] - 2026-12-31
 
 ### Added
@@ -64,61 +73,32 @@ Follow these steps when creating a new release.
 
 ### Task 2. Set Up & Validate
 
-Recommended on Windows. Keep tools updated and check Markdown (requires extra tooling).
+NOTE: These commands will update key project support
+files to those maintained by the PUP pack projects
+and get the project situated for pushing or releasing.
+Informational and suppressed security findings are fine.
+To run steps one at a time,
+see [CONTRIBUTING.md](./CONTRIBUTING.md).
 
 ```shell
-git update-git-for-windows
-uv self update
-
+# Optional - helps with frequent uvx calls.
 $env:GITHUB_TOKEN = gh auth token
-uvx pup-clean@latest
-uvx pup-clean@latest --delete
-npx markdownlint-cli2 --fix
 
-# check complexity; no output is good C or below is good
-uvx radon cc src -s -a -n C
-uvx radon cc src -s -a
-uvx radon mi src -s
-```
-
-Required. Update GitHub Actions and
-pin all action references to specific vx.y.z SHAs.
-Then audit the resulting GitHub configuration
-for security findings.
-Informational/ignored and some suppressed are fine.
-
-```shell
-$env:GITHUB_TOKEN = gh auth token
+# Update supporting files.
 uvx pup-up@latest --write
-uvx gha-tools@latest autoupdate --pin=all -s specific --write .github/workflows
-uvx zizmor@latest .github/
-```
 
-Always last. Get situated for release.
-
-```shell
+# Get project situated for pushing.
 uvx pup-sit@latest
-uvx cffconvert --validate
-uvx --with packaging validate-pyproject pyproject.toml
-uvx pup-check@latest
+
+# Test the built package.
+uvx --from (Get-Item dist/*.whl).FullName pup-sit --version
 ```
 
-Recommended. Check docs. CTRL+c to quit.
+If `pup-sit` stops, fix the problem it shows and run it again.
+Optional: Check the docs (CTRL+C to quit).
 
 ```shell
 uv run python -m zensical serve
-```
-
-Required. Verify build.
-
-```shell
-uv run python -c "import shutil; from pathlib import Path; shutil.rmtree(Path('dist'), ignore_errors=True)"
-
-uv build
-uvx twine check dist/*
-
-# run the built package
-uvx --from (Get-Item dist/*.whl).FullName pup-sit --version
 ```
 
 ### Task 3. Commit, push, tag
@@ -196,7 +176,8 @@ git push origin :refs/tags/vX.Y.Z
 
 ## Links
 
-[Unreleased]: https://github.com/pup-pack/pup-sit/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/pup-pack/pup-sit/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/pup-pack/pup-sit/releases/tag/v0.3.0
 [0.2.0]: https://github.com/pup-pack/pup-sit/releases/tag/v0.2.0
 [0.1.0]: https://github.com/pup-pack/pup-sit/releases/tag/v0.1.0
 

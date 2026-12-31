@@ -99,6 +99,10 @@ def record(monkeypatch: pytest.MonkeyPatch, project: Path) -> Recorder:
 
         monkeypatch.setattr("pup_sit.run_steps.run_command", run)
         monkeypatch.setattr("pup_sit.commands.sit.run_command", run)
+        monkeypatch.setattr(
+            "pup_sit.check_tools.read_command",
+            lambda *_: "ty pytest pytest-cov zensical",
+        )
         monkeypatch.setattr("pup_sit.commands.sit.require_programs", lambda *_: None)
         monkeypatch.setattr("pup_sit.commands.sit.shutil.which", lambda name: name)
         monkeypatch.setattr("pup_sit.commands.sit.sys.platform", "linux")
@@ -356,6 +360,24 @@ def test_nothing_runs_without_pyproject(project: Path, record: Recorder) -> None
     with pytest.raises(PyprojectError):
         sit.run(root=project)
     assert seen == []
+
+
+def test_missing_tools_stop_early_and_show_the_fix(
+    project: Path,
+    record: Recorder,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Missing tools stop the run before the hooks change any files."""
+    seen = record()
+    monkeypatch.setattr("pup_sit.check_tools.read_command", lambda *_: "pytest")
+
+    assert sit.run(root=project) == 1
+    assert HOOKS not in seen
+    error = capsys.readouterr().err
+    assert "not installed: ty, zensical" in error
+    assert "[dependency-groups]" in error
+    assert 'default-groups = "all"' in error
 
 
 def test_missing_program_is_named() -> None:

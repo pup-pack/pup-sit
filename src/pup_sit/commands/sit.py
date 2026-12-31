@@ -8,12 +8,14 @@ import os
 from pathlib import Path
 import shutil
 import sys
+from typing import Any
 
 from pup_core.inspect.detect import resolve_repository_root
 from pup_core.inspect.pyproject import load_pyproject
 from pup_core.templates.baseline import infer_layers
 
-from pup_sit.base.errors import StepError
+from pup_sit.base.errors import MissingToolsError, StepError
+from pup_sit.check_tools import require_tools
 from pup_sit.run_steps import (
     report_only,
     require_programs,
@@ -45,7 +47,7 @@ def run(*, root: Path | None = None) -> int:
     project_root = resolve_repository_root(root)
 
     # WHY: Stop before changing anything if this is not a Python project.
-    load_pyproject(project_root)
+    configuration = load_pyproject(project_root)
     require_programs("uv", "uvx", "git")
 
     try:
@@ -53,6 +55,7 @@ def run(*, root: Path | None = None) -> int:
         _clean(project_root)
         _update_actions(project_root)
         _update_environment(project_root)
+        _check_tools(project_root, configuration)
         _fix_markdown(project_root)
         _run_git_hooks(project_root)
 
@@ -61,7 +64,7 @@ def run(*, root: Path | None = None) -> int:
         _check_source(project_root)
         _build_docs(project_root)
         _build_package(project_root)
-    except StepError as exc:
+    except (MissingToolsError, StepError) as exc:
         print(
             f"\n[pup-sit] {exc}\n"
             "[pup-sit] Fix the problem shown above, then run pup-sit again.",
@@ -138,6 +141,38 @@ def _update_environment(root: Path) -> None:
     )
 
 
+def _check_tools(root: Path, configuration: dict[str, Any]) -> None:
+    """Check early for the tools that later steps need from the project."""
+    tools: dict[str, str] = {}
+    if _has_package(root):
+        tools["ty"] = "dev"
+        if _has_tests(root):
+            tools["pytest"] = "dev"
+            # WHY: pytest rejects the coverage options without this plugin.
+            settings = root / ".pytest.toml"
+            if not settings.is_file():
+                settings = root / "pyproject.toml"
+            if "--cov" in settings.read_text(encoding="utf-8"):
+                tools["pytest-cov"] = "dev"
+    if (root / "zensical.toml").is_file():
+        tools["zensical"] = "docs"
+    require_tools(root, configuration, tools)
+
+
+def _has_package(root: Path) -> bool:
+    """Tell whether src/ has a Python package to type check and test."""
+    return any((root / "src").rglob("__init__.py"))
+
+
+def _has_tests(root: Path) -> bool:
+    """Tell whether tests/ has at least one test file."""
+    return any(
+        path.is_file()
+        for pattern in ("test_*.py", "*_test.py")
+        for path in (root / "tests").rglob(pattern)
+    )
+
+
 def _fix_markdown(root: Path) -> None:
     """Fix Markdown style where the project has settings for it."""
     if not (root / ".markdownlint-cli2.yaml").is_file():
@@ -202,8 +237,7 @@ def _audit_actions(root: Path) -> None:
 
 def _check_source(root: Path) -> None:
     """Check types and complexity and run tests when there is a Python package."""
-    # WHY: Only projects with a Python package have source to type check and test.
-    if not any((root / "src").rglob("__init__.py")):
+    if not _has_package(root):
         print_skipped(
             "Type checks and tests need a Python package in src/ "
             "(a folder with an __init__.py file)."
@@ -222,12 +256,7 @@ def _check_source(root: Path) -> None:
 
 def _run_tests(root: Path) -> None:
     """Run tests when the project has any."""
-    tests = root / "tests"
-    if not any(
-        path.is_file()
-        for pattern in ("test_*.py", "*_test.py")
-        for path in tests.rglob(pattern)
-    ):
+    if not _has_tests(root):
         print_skipped(
             "To run tests, add a tests/ folder to the project root with at least "
             "one test file, such as tests/test_example.py."
