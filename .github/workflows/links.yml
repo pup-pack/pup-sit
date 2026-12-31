@@ -1,0 +1,64 @@
+# ============================================================
+# SHARED STANDARD SOURCE: https://github.com/pup-pack/templates
+# ============================================================
+# .github/workflows/links.yml (ALL-REPOS)
+# ============================================================
+# Updated: 2026-12-30
+#
+# WHY: Detect broken links in repository files automatically.
+# OBS: Uses PUP Link Checker defaults unless this repository
+#      provides its own .github/lychee.toml.
+# SEE: https://github.com/marketplace/actions/pup-link-checker
+#
+# ============================================================
+# === ACTIONS TAB NAME FOR THIS WORKFLOW ===
+# ============================================================
+
+name: Check Links
+
+# ============================================================
+# === TRIGGER ON ===
+# ============================================================
+
+on:
+  pull_request: # WHY: Validates PR links before merge.
+  schedule: # WHY: Runs monthly on the 4th.
+    - cron: "0 6 4 * *"
+  workflow_call: # WHY: Allow this workflow to be called by other workflows if needed.
+  workflow_dispatch: # WHY: Manual trigger - always available.
+
+# ============================================================
+# === PERMISSIONS/CONCURRENCY/ENVIRONMENT ===
+# ============================================================
+
+permissions:
+  contents: read
+
+concurrency:
+  # WHY: Prevent multiple simultaneous link checks on the same ref.
+  group: links-${{ github.ref || github.run_id }}
+  cancel-in-progress: true
+
+# ============================================================
+# === JOBS ===
+# ============================================================
+
+jobs:
+
+  # ============================================================
+  # === ONE JOB: LYCHEE LINK CHECKS ===
+  # ============================================================
+
+  lychee:
+    name: lychee link checks
+    runs-on: ubuntu-latest # WHY: Stable runner for lychee-action + bash steps.
+    timeout-minutes: 10 # WHY: Prevent hanging jobs.
+
+    steps:
+
+      # ============================================================
+      # === ONE JOB STEP: RUN LINK CHECKER ===
+      # ============================================================
+
+      - name: A1) Run pup link checker
+        uses: pup-pack/link-checker@a540156d5df190d14315b94fbc0666f10f505f94c9f20790ba573f57d48ae4ea # v0.1.0
