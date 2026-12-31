@@ -6,7 +6,11 @@ alt="pup logo"
 width="110">
 
 `pup-sit` gets a Python project situated for push or release.
-It updates the project and runs its checks in one command.
+It cleans up, updates dependencies, runs the checks and tests, and builds the docs,
+skipping whatever your project doesn't have.
+
+It stages changes with `git add`, but never commits or pushes.
+If something important fails, it stops and shows you what to fix.
 
 ## Get Situated
 
