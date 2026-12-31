@@ -29,9 +29,13 @@ def run_command(command: Sequence[str], root: Path) -> int:
         name: value for name, value in os.environ.items() if name != "VIRTUAL_ENV"
     }
 
+    # WHY: Windows starts npx.cmd only when given its full file name.
+    program, *arguments = command
+    program = shutil.which(program) or program
+
     # WHY: Commands are fixed lists, never text interpreted by a shell.
     return subprocess.run(
-        list(command), cwd=root, env=environment, check=False
+        [program, *arguments], cwd=root, env=environment, check=False
     ).returncode
 
 
@@ -44,5 +48,11 @@ def run_required(command: Sequence[str], root: Path) -> None:
 
 def report_only(command: Sequence[str], root: Path, *, note: str) -> None:
     """Run a command whose failure is reported without stopping."""
-    if run_command(command, root) != 0:
+    try:
+        code = run_command(command, root)
+    except OSError as exc:
+        # WHY: A helpful extra must never end the run, even if it cannot start.
+        print_note(f"{exc}. {note}")
+        return
+    if code != 0:
         print_note(note)

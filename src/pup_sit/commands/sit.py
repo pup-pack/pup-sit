@@ -1,10 +1,17 @@
-"""Get a project situated for push or release."""
+"""Get a project situated for push or release.
 
+Every step is safe to repeat. A step that does not apply is skipped with
+a reason. Helpful extras only report problems; required steps stop the run.
+"""
+
+import os
 from pathlib import Path
+import shutil
 import sys
 
 from pup_core.inspect.detect import resolve_repository_root
 from pup_core.inspect.pyproject import load_pyproject
+from pup_core.templates.baseline import infer_layers
 
 from pup_sit.base.errors import StepError
 from pup_sit.run_steps import (
@@ -22,9 +29,10 @@ _PYTEST_NO_TESTS = 5
 
 
 def run(*, root: Path | None = None) -> int:
-    """Install, update, and check a Python project.
+    """Clean, update, and check a Python project.
 
-    Updates dependency and hook versions, then stages changes with git add.
+    Updates dependency, Git hook, and GitHub Actions versions,
+    then stages changes with git add.
     Nothing is committed or pushed.
 
     Args:
@@ -41,23 +49,76 @@ def run(*, root: Path | None = None) -> int:
     require_programs("uv", "uvx", "git")
 
     try:
+        # WHY: Steps that change files come before the hooks that stage them.
+        _clean(project_root)
+        _update_actions(project_root)
         _update_environment(project_root)
+        _fix_markdown(project_root)
         _run_git_hooks(project_root)
 
-        # WHY: Projects without src/ have no Python source to type check or test.
-        if (project_root / "src").is_dir():
-            run_required(("uv", "run", "ty", "check"), project_root)
-            _run_tests(project_root)
-        else:
-            print_skipped("Type checks and tests need a src/ folder.")
-
+        _check_metadata(project_root)
+        _audit_actions(project_root)
+        _check_source(project_root)
         _build_docs(project_root)
+        _build_package(project_root)
     except StepError as exc:
-        print(f"\n[pup-sit] {exc}", file=sys.stderr)
+        print(
+            f"\n[pup-sit] {exc}\n"
+            "[pup-sit] Fix the problem shown above, then run pup-sit again.",
+            file=sys.stderr,
+        )
         return exc.code
+
+    # WHY: Last, so that a tool update can never interrupt the project's own steps.
+    _update_tools(project_root)
 
     print_done()
     return 0
+
+
+def _clean(root: Path) -> None:
+    """Delete disposable files, such as caches and old builds."""
+    report_only(
+        ("uvx", "pup-clean@latest", "--delete"),
+        root,
+        note=(
+            "Some disposable files were not deleted. A program may be using them. "
+            "Continuing."
+        ),
+    )
+
+
+def _update_actions(root: Path) -> None:
+    """Pin GitHub Actions to the exact commits of their newest releases."""
+    targets = _action_files(root, ".github/workflows")
+    if not targets:
+        print_skipped("There are no GitHub Actions workflows to update.")
+        return
+
+    # WHY: Without a token, GitHub soon refuses the many version requests.
+    if not os.environ.get("GITHUB_TOKEN"):
+        print_skipped(
+            "Updating GitHub Actions needs GITHUB_TOKEN. This is optional. "
+            "Maintainers can set it for this terminal with GitHub CLI. "
+            "PowerShell: $env:GITHUB_TOKEN = gh auth token  "
+            'macOS or Linux: export GITHUB_TOKEN="$(gh auth token)"'
+        )
+        return
+
+    report_only(
+        (
+            "uvx",
+            "gha-tools@latest",
+            "autoupdate",
+            "--pin=all",
+            "-s",
+            "specific",
+            "--write",
+            *targets,
+        ),
+        root,
+        note="GitHub Actions were not all updated. Continuing; try again later.",
+    )
 
 
 def _update_environment(root: Path) -> None:
@@ -77,19 +138,86 @@ def _update_environment(root: Path) -> None:
     )
 
 
+def _fix_markdown(root: Path) -> None:
+    """Fix Markdown style where the project has settings for it."""
+    if not (root / ".markdownlint-cli2.yaml").is_file():
+        print_skipped("Markdown fixes need a .markdownlint-cli2.yaml file.")
+    elif shutil.which("npx") is None:
+        print_skipped("Markdown fixes need Node.js. This is optional.")
+    else:
+        # WHY: --yes lets npx get the tool without stopping to ask.
+        report_only(
+            ("npx", "--yes", "markdownlint-cli2", "--fix"),
+            root,
+            note="Some Markdown needs changes by hand (see above). Continuing.",
+        )
+
+
 def _run_git_hooks(root: Path) -> None:
     """Update Git hooks and run them on all files."""
     stage = ("git", "add", ".")
     hooks = ("uvx", "prek", "run", "--all-files")
 
     run_required(("uvx", "prek", "install", "--force"), root)
-    run_required(("uvx", "prek", "update"), root)
+    report_only(
+        ("uvx", "prek", "update"),
+        root,
+        note="Git hook versions were not all updated. Continuing with current ones.",
+    )
 
     # WHY: The first pass may correct files, so only the second must succeed.
     run_required(stage, root)
     run_command(hooks, root)
     run_required(stage, root)
     run_required(hooks, root)
+
+
+def _check_metadata(root: Path) -> None:
+    """Check project metadata and that the repository agrees with itself."""
+    run_required(
+        ("uvx", "--with", "packaging", "validate-pyproject", "pyproject.toml"), root
+    )
+    if (root / "CITATION.cff").is_file():
+        run_required(("uvx", "cffconvert", "--validate"), root)
+    else:
+        print_skipped("There is no CITATION.cff to check.")
+    run_required(("uvx", "pup-check@latest"), root)
+
+
+def _audit_actions(root: Path) -> None:
+    """Report security findings in the GitHub configuration."""
+    targets = _action_files(root, ".github")
+    if not targets:
+        print_skipped("There is no .github/ folder to audit.")
+        return
+    report_only(
+        ("uvx", "zizmor@latest", *targets),
+        root,
+        note=(
+            "zizmor reported findings or could not finish (see above). "
+            "Informational findings are fine. Continuing."
+        ),
+    )
+
+
+def _check_source(root: Path) -> None:
+    """Check types and complexity and run tests when there is a Python package."""
+    # WHY: Only projects with a Python package have source to type check and test.
+    if not any((root / "src").rglob("__init__.py")):
+        print_skipped(
+            "Type checks and tests need a Python package in src/ "
+            "(a folder with an __init__.py file)."
+        )
+        return
+
+    run_required(("uv", "run", "ty", "check"), root)
+    # OBS: Lists only code graded C or worse. No list is good; C is acceptable.
+    report_only(
+        ("uvx", "radon", "cc", "src", "-s", "-a", "-n", "C"),
+        root,
+        note="The complexity report could not finish. Continuing.",
+    )
+    _run_tests(root)
 
 
 def _run_tests(root: Path) -> None:
@@ -124,3 +252,67 @@ def _build_docs(root: Path) -> None:
         run_required(("uv", "run", "python", "-m", "zensical", "build"), root)
     else:
         print_skipped("To build docs, add zensical.toml to the project root folder.")
+
+
+def _build_package(root: Path) -> None:
+    """Build and check the package of a project that is published to PyPI."""
+    layers = infer_layers(
+        repo_root=root,
+        repo_name=root.name,
+        files={path.name for path in root.iterdir()},
+    )
+    if "ALL-PY-SRC-PYPI" not in layers:
+        print_skipped("The package build is only for projects published to PyPI.")
+        return
+
+    # WHY: --clear removes old builds, so only the new files are checked.
+    run_required(("uv", "build", "--clear"), root)
+    built = sorted(
+        path.relative_to(root).as_posix()
+        for pattern in ("*.whl", "*.tar.gz")
+        for path in (root / "dist").glob(pattern)
+    )
+    run_required(("uvx", "twine", "check", *built), root)
+
+
+def _update_tools(root: Path) -> None:
+    """Update uv and Git where that is safe. Problems are only reported."""
+    if sys.platform != "win32":
+        report_only(
+            ("uv", "self", "update"),
+            root,
+            note=(
+                "uv was not updated. This is fine. If another tool installed uv, "
+                "update it there, for example: brew upgrade uv"
+            ),
+        )
+        return
+
+    # WHY: Windows cannot replace uv while uvx is running this command,
+    #      and an interrupted update can leave uv unusable. Only check here.
+    report_only(
+        ("uv", "self", "update", "--dry-run"),
+        root,
+        note="uv could not check for a new version. This is fine.",
+    )
+    print_skipped("If a new uv version is listed above, run: uv self update")
+
+    # WHY: The Git updater asks before installing, so someone must be there to answer.
+    # OBS: Check output too. On Windows, empty input (NUL) also reports a terminal.
+    if all(stream and stream.isatty() for stream in (sys.stdin, sys.stdout)):
+        report_only(
+            ("git", "update-git-for-windows"),
+            root,
+            note="Git was not updated, or its installer is now open. This is fine.",
+        )
+    else:
+        print_skipped("To update Git for Windows, run: git update-git-for-windows")
+
+
+def _action_files(root: Path, folder: str) -> list[str]:
+    """List the places in this repository that hold GitHub configuration."""
+    # OBS: A repository that publishes a GitHub Action keeps it in the root folder.
+    found = [name for name in ("action.yml", "action.yaml") if (root / name).is_file()]
+    if (root / folder).is_dir():
+        found.append(folder)
+    return found

@@ -12,6 +12,19 @@ and this project adheres to **[Semantic Versioning](https://semver.org/spec/v2.0
 
 ## [Unreleased]
 
+### Added
+
+- Release checks that were separate commands: `pup-clean`, `gha-tools`,
+  `markdownlint-cli2`, `validate-pyproject`, `cffconvert`, `pup-check`,
+  `zizmor`, `radon`, and the package build with `twine`.
+- Updates for `uv` and Git, which never stop the run.
+- A clear reason for each skipped step.
+
+### Changed
+
+- Type checks and tests run only when `src/` has a Python package.
+- A failed Git hook version update is reported and does not stop the run.
+
 ---
 
 ## [0.1.0] - 2026-12-31
@@ -78,10 +91,9 @@ uvx zizmor@latest .github/
 ```
 
 Always last. Get situated for release.
-If Mac/linux, use `bash sit.sh`.
 
 ```shell
-./sit.ps1
+uvx pup-sit@latest
 uvx cffconvert --validate
 uvx --with packaging validate-pyproject pyproject.toml
 uvx pup-check@latest

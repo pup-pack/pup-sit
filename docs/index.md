@@ -26,7 +26,8 @@ uvx pup-sit@latest --root C:\Repos\my-project
 uvx pup-sit@latest --version
 ```
 
-**This command changes files.** It updates dependency and Git hook versions,
+**This command changes files.** It deletes disposable files with `pup-clean`,
+updates dependency, Git hook, and GitHub Actions versions,
 lets the hooks correct files, and stages everything with `git add .`.
 It never commits or pushes.
 Review all changes before committing.
@@ -37,14 +38,23 @@ shows how to run the steps one at a time.
 
 ## Steps
 
-1. Install the project's Python version.
-2. Update and sync dependencies, then audit them.
-3. Install, update, and run the Git hooks with `prek`.
-4. Check types with `ty`.
-5. Run tests with `pytest`.
-6. Build the docs with `zensical`.
+1. Delete disposable files with `pup-clean`.
+2. Update and pin GitHub Actions with `gha-tools`.
+3. Install the project's Python version.
+4. Update and sync dependencies, then audit them.
+5. Fix Markdown with `markdownlint-cli2`.
+6. Install, update, and run the Git hooks with `prek`.
+7. Check `pyproject.toml`, `CITATION.cff`, and the repository with `pup-check`.
+8. Audit GitHub Actions with `zizmor`.
+9. Check types with `ty`, report complexity with `radon`,
+   and run tests with `pytest`.
+10. Build the docs with `zensical`.
+11. Build the package and check it with `twine`.
+12. Update `uv` and Git, where that is safe.
 
 Each command is printed before it runs.
+A step that does not apply is skipped, and the reason is printed.
+All steps are safe to repeat.
 
 ## Results
 
@@ -54,24 +64,37 @@ A complete run returns exit code `0`.
 
 Some results do not stop the run:
 
-- `uv audit` only reports, because a fix may not be available yet.
+- `pup-clean`, `gha-tools`, `uv audit`, `markdownlint-cli2`, `zizmor`, `radon`,
+  Git hook updates, and tool updates only report problems.
 - The first pass of the Git hooks may correct files.
   Only the second pass must succeed.
-- Type checks and tests are skipped if there is no `src/` folder.
-- Tests are skipped if there are none in `tests/`.
-- The docs build is skipped if there is no `zensical.toml`.
+
+Some steps run only where they apply:
+
+- GitHub Actions updates need workflows and a `GITHUB_TOKEN`.
+- Markdown fixes need Node.js and a `.markdownlint-cli2.yaml` file.
+- Type checks, complexity, and tests need a Python package in `src/`
+  (a folder with an `__init__.py` file).
+- Tests need at least one test file in `tests/`.
+- The docs build needs `zensical.toml`.
+- The package build is only for projects published to PyPI.
+
+On Windows, `uv` cannot be replaced while `uvx` is running,
+so `pup-sit` checks for a new version and shows the command to run.
+The Git for Windows updater runs only in a terminal, because it asks first.
 
 ## Requirements
 
 - [uv](https://docs.astral.sh/uv/) and [Git](https://git-scm.com/)
-- a Git repository with `pyproject.toml` in its root folder
+- a Git repository with `pyproject.toml` and `prek.toml` in its root folder
 - `ty`, `pytest`, and `zensical` in the project's dependency groups,
   for the steps that use them
 
 The project root is the nearest parent directory containing `.git`.
 Nothing is changed if `pyproject.toml` is missing.
 
-`pup-sit` runs the same steps as `sit.ps1` and `sit.sh`.
+`pup-sit` replaces the `sit.ps1` and `sit.sh` scripts.
+Run it in one project at a time, because projects share uv's Python folder.
 
 ## See Also
 
