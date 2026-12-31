@@ -12,6 +12,10 @@ and this project adheres to **[Semantic Versioning](https://semver.org/spec/v2.0
 
 ## [Unreleased]
 
+---
+
+## [0.2.0] - 2026-12-31
+
 ### Added
 
 - Release checks that were separate commands: `pup-clean`, `gha-tools`,
@@ -192,7 +196,8 @@ git push origin :refs/tags/vX.Y.Z
 
 ## Links
 
-[Unreleased]: https://github.com/pup-pack/pup-sit/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/pup-pack/pup-sit/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/pup-pack/pup-sit/releases/tag/v0.2.0
 [0.1.0]: https://github.com/pup-pack/pup-sit/releases/tag/v0.1.0
 
 <!-- markdownlint-enable MD013 (long line) -->
