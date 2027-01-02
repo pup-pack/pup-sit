@@ -15,6 +15,11 @@ def test_build_parser_returns_parser() -> None:
     assert parser is not None
 
 
+def test_write_must_be_requested() -> None:
+    assert build_parser().parse_args([]).write is False
+    assert build_parser().parse_args(["--write"]).write is True
+
+
 def test_version_is_reported(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit) as excinfo:
         main(["--version"])

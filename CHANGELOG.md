@@ -14,6 +14,20 @@ and this project adheres to **[Semantic Versioning](https://semver.org/spec/v2.0
 
 ---
 
+## [0.4.0] - 2027-01-02
+
+### Changed
+
+- **Breaking:** `pup-sit` is now a dry run that lists its commands.
+  Use `--write` to run them and change files.
+- `pup-sit --write` stops before changing anything if the project has uncommitted changes,
+  including new files. It lists them and shows how to commit or stash.
+- README.md and docs/index.md say that `pup-sit` is only for projects
+  built on the PUP Pack templates, and why.
+- Release procedure commits changes, then previews and runs `pup-sit`.
+
+---
+
 ## [0.3.0] - 2026-12-31
 
 ### Added
@@ -95,14 +109,19 @@ $env:GITHUB_TOKEN = gh auth token
 # Update supporting files.
 uvx pup-up@latest --write
 
-# Get project situated for pushing.
+# Commit first. pup-sit stops if there are uncommitted changes.
+git add .
+git commit -m "Update shared files"
+
+# Preview the commands, then get project situated for pushing.
 uvx pup-sit@latest
+uvx pup-sit@latest --write
 
 # Test the CUSTOM built package.
 uvx --from (Get-Item dist/*.whl).FullName pup-sit --version
 ```
 
-If `pup-sit` stops, fix the problem it shows and run it again.
+If `pup-sit` stops, fix the problem it shows, commit, and run it again.
 Optional: Check the docs (CTRL+C to quit).
 
 ```shell
@@ -163,7 +182,8 @@ git push origin :refs/tags/vX.Y.Z
 
 ## Links
 
-[Unreleased]: https://github.com/pup-pack/pup-sit/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/pup-pack/pup-sit/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/pup-pack/pup-sit/releases/tag/v0.4.0
 [0.3.0]: https://github.com/pup-pack/pup-sit/releases/tag/v0.3.0
 [0.2.0]: https://github.com/pup-pack/pup-sit/releases/tag/v0.2.0
 [0.1.0]: https://github.com/pup-pack/pup-sit/releases/tag/v0.1.0

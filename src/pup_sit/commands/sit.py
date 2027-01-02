@@ -1,5 +1,6 @@
 """Get a project situated for push or release.
 
+By default, only list the commands. With write, run them.
 Every step is safe to repeat. A step that does not apply is skipped with
 a reason. Helpful extras only report problems; required steps stop the run.
 """
@@ -17,28 +18,41 @@ from pup_core.templates.baseline import infer_layers
 from pup_sit.base.errors import MissingToolsError, StepError
 from pup_sit.check_tools import require_tools
 from pup_sit.run_steps import (
+    preview_commands,
+    read_command,
     report_only,
     require_programs,
     run_command,
     run_required,
 )
-from pup_sit.write_terminal import print_done, print_skipped
+from pup_sit.write_terminal import (
+    print_done,
+    print_note,
+    print_preview_done,
+    print_preview_start,
+    print_skipped,
+)
 
 __all__ = ["run"]
 
 # OBS: pytest exit code 5 means no tests were collected.
 _PYTEST_NO_TESTS = 5
 
+_MAX_CHANGES_SHOWN = 10
 
-def run(*, root: Path | None = None) -> int:
-    """Clean, update, and check a Python project.
 
+def run(*, root: Path | None = None, write: bool = False) -> int:
+    """List or run the steps that clean, update, and check a Python project.
+
+    Without write, lists the commands and changes nothing.
+    With write, stops before changing anything if there is uncommitted work.
     Updates dependency, Git hook, and GitHub Actions versions,
     then stages changes with git add.
     Nothing is committed or pushed.
 
     Args:
         root: Project root. If None, detect the current repository root.
+        write: Whether to run the commands. False means dry run only.
 
     Returns:
         Process exit code. Zero means every required step succeeded.
@@ -49,25 +63,29 @@ def run(*, root: Path | None = None) -> int:
     # WHY: Stop before changing anything if this is not a Python project.
     configuration = load_pyproject(project_root)
     require_programs("uv", "uvx", "git")
+    problem = _find_uncommitted_work(project_root)
+
+    if not write:
+        print_preview_start()
+        with preview_commands():
+            _run_steps(project_root, configuration, write=False)
+            _update_tools(project_root)
+        if problem:
+            reason = problem.splitlines()[0].removeprefix("STOPPED: ")
+            print_note(f"{reason} With --write, pup-sit will stop and show what to do.")
+        print_preview_done()
+        return 0
+
+    if problem:
+        raise RuntimeError(problem)
 
     try:
-        # WHY: Steps that change files come before the hooks that stage them.
-        _clean(project_root)
-        _update_actions(project_root)
-        _update_environment(project_root)
-        _check_tools(project_root, configuration)
-        _fix_markdown(project_root)
-        _run_git_hooks(project_root)
-
-        _check_metadata(project_root)
-        _audit_actions(project_root)
-        _check_source(project_root)
-        _build_docs(project_root)
-        _build_package(project_root)
+        _run_steps(project_root, configuration, write=True)
     except (MissingToolsError, StepError) as exc:
         print(
             f"\n[pup-sit] {exc}\n"
-            "[pup-sit] Fix the problem shown above, then run pup-sit again.",
+            "[pup-sit] Fix the problem shown above and commit your changes. "
+            "Then run pup-sit again with --write.",
             file=sys.stderr,
         )
         return exc.code
@@ -77,6 +95,60 @@ def run(*, root: Path | None = None) -> int:
 
     print_done()
     return 0
+
+
+def _run_steps(root: Path, configuration: dict[str, Any], *, write: bool) -> None:
+    """Take every step for the project itself, in order."""
+    # WHY: Steps that change files come before the hooks that stage them.
+    _clean(root)
+    _update_actions(root)
+    _update_environment(root)
+    # WHY: Looking for installed tools would create the environment.
+    if write:
+        _check_tools(root, configuration)
+    _fix_markdown(root)
+    _run_git_hooks(root)
+
+    _check_metadata(root)
+    _audit_actions(root)
+    _check_source(root)
+    _build_docs(root)
+    _build_package(root, write=write)
+
+
+def _find_uncommitted_work(root: Path) -> str | None:
+    """Explain uncommitted changes, including new files, or return None."""
+    # WHY: Later steps delete, update, and stage files.
+    #      With everything committed, Git can undo what they do to tracked files.
+    status = read_command(("git", "status", "--short"), root)
+    if status is None:
+        return (
+            "STOPPED: Git could not check this project for uncommitted changes.\n"
+            "pup-sit has not changed anything.\n"
+            "Run git status in the project folder to see the problem."
+        )
+
+    changes = status.splitlines()
+    if not changes:
+        return None
+
+    shown = changes[:_MAX_CHANGES_SHOWN]
+    if len(changes) > len(shown):
+        shown.append(f"... and {len(changes) - len(shown)} more")
+    listed = "\n".join(f"  {line}" for line in shown)
+    return (
+        "STOPPED: This project has uncommitted changes.\n"
+        "pup-sit has not changed anything.\n\n"
+        f"{listed}\n\n"
+        "Save your work first. Choose one:\n\n"
+        "1. Commit your changes:\n"
+        "  git add .\n"
+        '  git commit -m "Describe changes"\n\n'
+        "2. Or stash your changes to set them aside:\n"
+        "  git stash --include-untracked\n"
+        "  To bring them back later: git stash pop\n\n"
+        "Then run pup-sit again with --write."
+    )
 
 
 def _clean(root: Path) -> None:
@@ -283,7 +355,7 @@ def _build_docs(root: Path) -> None:
         print_skipped("To build docs, add zensical.toml to the project root folder.")
 
 
-def _build_package(root: Path) -> None:
+def _build_package(root: Path, *, write: bool) -> None:
     """Build and check the package of a project that is published to PyPI."""
     layers = infer_layers(
         repo_root=root,
@@ -296,6 +368,10 @@ def _build_package(root: Path) -> None:
 
     # WHY: --clear removes old builds, so only the new files are checked.
     run_required(("uv", "build", "--clear"), root)
+    if not write:
+        # WHY: The new files do not exist yet, so their names are not known.
+        run_required(("uvx", "twine", "check", "dist/*"), root)
+        return
     built = sorted(
         path.relative_to(root).as_posix()
         for pattern in ("*.whl", "*.tar.gz")

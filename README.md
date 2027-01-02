@@ -38,25 +38,51 @@ skipping whatever your project doesn't have.
 It stages changes with `git add`, but never commits or pushes.
 If something important fails, it stops and shows you what to fix.
 
+## Intended Use
+
+`pup-sit` is only for projects built on the
+[PUP Pack templates](https://github.com/pup-pack/templates).
+It expects their layout, tools, and `.gitignore`.
+
+Do not use it on other projects.
+With `--write`, it does not ask before making changes, and it could:
+
+- delete files that matter, such as source files kept in `build/` or `site/`
+- upgrade dependencies that were held back on purpose
+- replace existing Git hooks
+- stage private files that `.gitignore` does not list
+
+With `--write`, it stops if the project has uncommitted changes.
+
 ## Get Situated
 
 Run from the project folder:
 
 ```shell
+# preview: list the commands without running them
 uvx pup-sit@latest
+
+# run the commands and change files
+uvx pup-sit@latest --write
 ```
 
-The command is the same on Windows, macOS, and Linux.
+The commands are the same on Windows, macOS, and Linux.
 
 ```shell
 # situate a project in another folder
-uvx pup-sit@latest --root C:\Repos\my-project
+uvx pup-sit@latest --write --root C:\Repos\my-project
 
 # show the version
 uvx pup-sit@latest --version
 ```
 
-**This command changes files.** It deletes disposable files with `pup-clean`,
+Without `--write`, nothing is changed.
+
+**Commit or stash your changes before using `--write`.**
+If there are uncommitted changes, including new files, `pup-sit` stops
+before changing anything, lists them, and shows what to do.
+
+**With `--write`, this command changes files.** It deletes disposable files with `pup-clean`,
 updates dependency, Git hook, and GitHub Actions versions,
 lets the hooks correct files, and stages everything with `git add .`.
 It never commits or pushes.
@@ -83,6 +109,7 @@ shows how to run the steps one at a time.
 12. Update `uv` and Git, where that is safe.
 
 Each command is printed before it runs.
+In a preview, each command is printed but not run.
 A step that does not apply is skipped, and the reason is printed.
 All steps are safe to repeat.
 
@@ -117,11 +144,13 @@ The Git for Windows updater runs only in a terminal, because it asks first.
 
 - [uv](https://docs.astral.sh/uv/) and [Git](https://git-scm.com/)
 - a Git repository with `pyproject.toml` and `prek.toml` in its root folder
+- no uncommitted changes, when using `--write`
 - `ty`, `pytest`, and `zensical` in the project's dependency groups,
   for the steps that use them
 
 The project root is the nearest parent directory containing `.git`.
-Nothing is changed if `pyproject.toml` is missing.
+Nothing is changed if `pyproject.toml` is missing
+or there are uncommitted changes.
 
 `pup-sit` replaces the `sit.ps1` and `sit.sh` scripts.
 Run it in one project at a time, because projects share uv's Python folder.

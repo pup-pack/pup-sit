@@ -1,21 +1,39 @@
 """Run the external commands that situate a project."""
 
-from collections.abc import Sequence
+from collections.abc import Generator, Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
 import os
 from pathlib import Path
 import shutil
 import subprocess
 
 from pup_sit.base.errors import StepError
-from pup_sit.write_terminal import print_note, print_step
+from pup_sit.write_terminal import print_note, print_planned, print_step
 
 __all__ = [
+    "preview_commands",
     "read_command",
     "report_only",
     "require_programs",
     "run_command",
     "run_required",
 ]
+
+
+# WHY: Every step goes through run_command, so this one setting
+#      guarantees that a dry run cannot start any of them.
+_PREVIEW: ContextVar[bool] = ContextVar("preview", default=False)
+
+
+@contextmanager
+def preview_commands() -> Generator[None]:
+    """List commands instead of running them."""
+    token = _PREVIEW.set(True)
+    try:
+        yield
+    finally:
+        _PREVIEW.reset(token)
 
 
 def require_programs(*names: str) -> None:
@@ -26,7 +44,14 @@ def require_programs(*names: str) -> None:
 
 
 def run_command(command: Sequence[str], root: Path) -> int:
-    """Run one command in the project root and return its exit code."""
+    """Run one command in the project root and return its exit code.
+
+    In a dry run, only print the command and report success.
+    """
+    if _PREVIEW.get():
+        print_planned(command)
+        return 0
+
     print_step(command)
 
     # WHY: Windows starts npx.cmd only when given its full file name.
@@ -40,7 +65,10 @@ def run_command(command: Sequence[str], root: Path) -> int:
 
 
 def read_command(command: Sequence[str], root: Path) -> str | None:
-    """Return the output of a quiet command, or None if it fails."""
+    """Return the output of a quiet command, or None if it fails.
+
+    Runs in a dry run too, so use it there only for commands that change nothing.
+    """
     try:
         result = subprocess.run(
             command,

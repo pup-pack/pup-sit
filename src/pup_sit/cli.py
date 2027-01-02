@@ -4,10 +4,11 @@ This module parses arguments and dispatches project setup behavior.
 
 Commands:
 uv run pup-sit
+uv run pup-sit --write
 
 Equivalent uvx usage after release:
-uvx pup-sit
 uvx pup-sit@latest
+uvx pup-sit@latest --write
 """
 
 import argparse
@@ -48,6 +49,15 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
 
+    parser.add_argument(
+        "--write",
+        action="store_true",
+        help=(
+            "Run the commands and change files. Without this flag, "
+            "pup-sit performs a dry run only and lists the commands."
+        ),
+    )
+
     return parser
 
 
@@ -65,7 +75,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     # WHY: A mistake such as a wrong path should give one clear line, not a traceback.
     try:
-        return sit.run(root=args.root)
+        return sit.run(root=args.root, write=args.write)
     except (PupCoreError, OSError, ValueError, RuntimeError) as exc:
         print(f"[pup-sit] ERROR: {exc}", file=sys.stderr)
         return 1
